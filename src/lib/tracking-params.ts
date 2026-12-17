@@ -61,8 +61,11 @@ export function mergeNewDefaults(
   knownDefaults: readonly string[] | null,
   currentDefaults: readonly string[],
 ): string[] {
-  // TODO(you): add the defaults this visitor hasn't seen yet, without bringing back
-  // any they removed on purpose. Until this is written, their saved list is kept as-is
-  // (the old behaviour).
-  return stored;
+  // A default they've seen but don't have was removed on purpose: leave it out.
+  // Visitors from before this record existed all started from the legacy list.
+  const seen = new Set(knownDefaults ?? LEGACY_DEFAULT_PARAMS);
+  const have = new Set(stored);
+  const unseen = currentDefaults.filter(p => !seen.has(p) && !have.has(p));
+  // Sorted to match how the add-parameter handlers keep the list.
+  return unseen.length ? [...stored, ...unseen].sort() : stored;
 }

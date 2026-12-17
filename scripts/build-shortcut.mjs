@@ -4,12 +4,11 @@
 //   node scripts/build-shortcut.mjs
 //
 // Needs Node 23.6+ (imports the .ts list directly). Writes to shortcut/:
-//   strip-pattern.txt         regex for the 1st "Replace Text" action
-//   tidy-pattern.txt          regex for the 2nd "Replace Text" action
+//   strip-pattern.txt         regex for the "Replace Text" action
 //   Unlink.unsigned.shortcut  ready to sign on a Mac (see shortcut/README.md)
 //
-// Patterns are ICU regex (what Shortcuts runs). They're written to mean the same thing
-// in JavaScript, which is how the self-test below checks them.
+// The pattern is ICU regex (what Shortcuts runs). It's written to mean the same thing
+// in JavaScript, which is how the self-test below checks it.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -17,16 +16,25 @@ import { DEFAULT_TRACKING_PARAMS } from '../src/lib/tracking-params.ts';
 
 const OUT_DIR = new URL('../shortcut/', import.meta.url);
 
-// `&` is escaped inside [...] because ICU treats `&&` in a set as intersection.
+// Special characters are escaped inside [...] because ICU gives some of them meaning there
+// (`&&` is set intersection).
 const names = DEFAULT_TRACKING_PARAMS.join('|');
-// Drop a blocked param: its name must be the whole key (followed by = & # space or the end).
-// Takes the trailing & with it so neighbours stay well-formed.
-const STRIP = `(?<=[?\\&])(?:${names})(?=[=\\&#\\s]|$)(?:=[^\\&#\\s]*)?\\&?`;
-// Remove a ? or & left dangling before a fragment, whitespace or the end.
-const TIDY = `[?\\&]+(?=[#\\s]|$)`;
+// Where a link ends: a fragment, whitespace, a bracket or quote, or trailing punctuation
+// (like the full stop after a link in a sentence) followed by one of those or the end.
+const END = `(?=[#\\s<>"'\\(\\)]|[.,;:!?]+(?:[\\s<>"'\\(\\)]|$)|$)`;
+// One blocked param. The lazy value stops before any trailing punctuation. The name has to
+// be the whole key, because every use below must be followed by & or END.
+const P = `(?:${names})(?:=[^\\&#\\s<>"'\\(\\)]*?)?`;
+// Each blocked param is removed together with the right separator, so there's nothing to
+// tidy afterwards (a tidy pass can't tell a link's dangling ? from a question mark in text).
+const STRIP = [
+  `\\?(?:${P}\\&)*${P}${END}`, // every param blocked: drop the whole query, ? included
+  `(?<=\\?)(?:${P}\\&)+`,      // blocked params at the start: drop each with its trailing &
+  `(?:\\&${P})+(?=\\&|${END})`, // blocked params after a kept one: drop each with its leading &
+].join('|');
 
 // ---- self-test: refuse to write a pattern that mangles links ----
-const clean = s => s.replace(new RegExp(STRIP, 'gi'), '').replace(new RegExp(TIDY, 'gi'), '');
+const clean = s => s.replace(new RegExp(STRIP, 'gi'), '');
 const CASES = [
   ['https://a.com/p?utm_source=x&utm_medium=y', 'https://a.com/p'],
   ['https://a.com/p?id=5&utm_source=x', 'https://a.com/p?id=5'],
@@ -41,6 +49,20 @@ const CASES = [
   ['https://a.com/p?fbclid', 'https://a.com/p'],
   ['Look: https://a.com/p?id=1&utm_source=x cool', 'Look: https://a.com/p?id=1 cool'],
   ['https://a.com/p?q=a&b', 'https://a.com/p?q=a&b'],
+  ['https://a.com/p?utm_source=1&a=2&fbclid=3&b=4&gclid=5', 'https://a.com/p?a=2&b=4'],
+  ['https://a.com/p?a=1&utm_source=x&b=2', 'https://a.com/p?a=1&b=2'],
+  ['https://a.com/p?utm_source=x&ref=y&b=1', 'https://a.com/p?b=1'],
+  ['https://a.com/p?u=https://b.com/x?y&utm_source=x', 'https://a.com/p?u=https://b.com/x?y'],
+  ['https://a.com/p?utm_content=a.b,c&id=1', 'https://a.com/p?id=1'],
+  // Links inside shared text: leave the surrounding punctuation alone.
+  ['(see https://a.com/p?utm_source=x)', '(see https://a.com/p)'],
+  ['Read https://a.com/p?id=1&ref=x.', 'Read https://a.com/p?id=1.'],
+  ['https://a.com/p?id=1&ref=x, then', 'https://a.com/p?id=1, then'],
+  ['Have you seen https://a.com/p?utm_source=x?', 'Have you seen https://a.com/p?'],
+  ['"https://a.com/p?fbclid=x"', '"https://a.com/p"'],
+  ['<https://a.com/p?a=1&fbclid=x>', '<https://a.com/p?a=1>'],
+  ['Is this right? Yes & no.', 'Is this right? Yes & no.'],
+  ['Have you seen https://a.com/p?', 'Have you seen https://a.com/p?'],
 ];
 const failures = CASES.filter(([input, want]) => clean(input) !== want);
 if (failures.length) {
@@ -59,18 +81,7 @@ const textWith = variable => ({
 const attachment = variable => ({ WFSerializationType: 'WFTextTokenAttachment', Value: variable });
 
 const stripId = randomUUID().toUpperCase();
-const tidyId = randomUUID().toUpperCase();
-const replaceText = (uuid, input, pattern) => ({
-  WFWorkflowActionIdentifier: 'is.workflow.actions.replacetext',
-  WFWorkflowActionParameters: {
-    UUID: uuid,
-    WFInput: textWith(input),
-    WFReplaceTextFind: pattern,
-    WFReplaceTextReplace: '',
-    WFReplaceTextRegularExpression: true,
-    WFReplaceTextCaseSensitive: false,
-  },
-});
+const cleaned = attachment(outputOf(stripId, 'Updated Text'));
 
 const shortcut = {
   WFWorkflowClientVersion: '2302.0.4',
@@ -85,17 +96,26 @@ const shortcut = {
   // Run from the Shortcuts app or a widget with nothing shared: clean the clipboard instead.
   WFWorkflowNoInputBehavior: { Name: 'WFWorkflowNoInputBehaviorGetClipboard', Parameters: {} },
   WFWorkflowActions: [
-    replaceText(stripId, inputVar, STRIP),
-    replaceText(tidyId, outputOf(stripId, 'Updated Text'), TIDY),
+    {
+      WFWorkflowActionIdentifier: 'is.workflow.actions.replacetext',
+      WFWorkflowActionParameters: {
+        UUID: stripId,
+        WFInput: textWith(inputVar),
+        WFReplaceTextFind: STRIP,
+        WFReplaceTextReplace: '',
+        WFReplaceTextRegularExpression: true,
+        WFReplaceTextCaseSensitive: false,
+      },
+    },
     {
       WFWorkflowActionIdentifier: 'is.workflow.actions.setclipboard',
-      WFWorkflowActionParameters: { WFInput: attachment(outputOf(tidyId, 'Updated Text')) },
+      WFWorkflowActionParameters: { WFInput: cleaned },
     },
     {
       WFWorkflowActionIdentifier: 'is.workflow.actions.notification',
       WFWorkflowActionParameters: {
         WFNotificationActionTitle: 'Clean link copied',
-        WFNotificationActionBody: textWith(outputOf(tidyId, 'Updated Text')),
+        WFNotificationActionBody: textWith(outputOf(stripId, 'Updated Text')),
         WFNotificationActionSound: false,
       },
     },
@@ -127,6 +147,5 @@ ${toPlist(shortcut)}
 
 mkdirSync(OUT_DIR, { recursive: true });
 writeFileSync(new URL('strip-pattern.txt', OUT_DIR), STRIP);
-writeFileSync(new URL('tidy-pattern.txt', OUT_DIR), TIDY);
 writeFileSync(new URL('Unlink.unsigned.shortcut', OUT_DIR), plist);
 console.log(`Self-test ${CASES.length}/${CASES.length} passed. ${DEFAULT_TRACKING_PARAMS.length} params -> shortcut/`);

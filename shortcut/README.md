@@ -7,18 +7,18 @@ the link is never sent anywhere.
 If you run it from the Shortcuts app or a widget without sharing anything, it cleans whatever is
 on your clipboard instead.
 
-The two patterns in this folder are generated from `src/lib/tracking-params.ts`. After changing
+The pattern in this folder is generated from `src/lib/tracking-params.ts`. After changing
 that list, run:
 
 ```sh
 node scripts/build-shortcut.mjs
 ```
 
-The script tests the patterns against sample links first and stops if any come out wrong.
+The script tests the pattern against sample links and text first, and stops if any come out wrong.
 
 ## Option A: build it on your iPhone (about 5 minutes)
 
-Have this folder open on the phone (for example on GitHub) so you can copy the two patterns.
+Have this folder open on the phone (for example on GitHub) so you can copy the pattern.
 
 1. Open **Shortcuts**, tap **+**, and name the shortcut **Unlink**.
 2. Tap the **ⓘ** (details) button and turn on **Show in Share Sheet**. A *Receive … from Share
@@ -31,11 +31,8 @@ Have this folder open on the phone (for example on GitHub) so you can copy the t
    - **Find**: paste the whole of [`strip-pattern.txt`](strip-pattern.txt)
    - **Replace with**: leave empty
    - **in**: *Shortcut Input*
-4. Add a second **Replace Text** with the same options:
-   - **Find**: paste [`tidy-pattern.txt`](tidy-pattern.txt)
-   - **in**: *Updated Text* (from step 3)
-5. Add **Copy to Clipboard** and set it to *Updated Text* (from step 4).
-6. Optional: add **Show Notification** with the title *Clean link copied* and *Updated Text* as
+4. Add **Copy to Clipboard** and set it to *Updated Text*.
+5. Optional: add **Show Notification** with the title *Clean link copied* and *Updated Text* as
    the body.
 
 ## Option B: sign the generated file on a Mac

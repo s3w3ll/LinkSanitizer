@@ -19,11 +19,18 @@ const LOCALSTORAGE_PARAMS_KEY = 'linkSanitizer_customTrackingParams';
 // The defaults that existed when the visitor's list was last saved, so new ones can be told apart.
 const LOCALSTORAGE_KNOWN_DEFAULTS_KEY = 'linkSanitizer_knownDefaultParams';
 
+// Returns null for a missing, unparseable or wrongly shaped value, so one bad key
+// can't take down the others it's read alongside.
 function readStringArray(key: string): string[] | null {
   const raw = localStorage.getItem(key);
   if (!raw) return null;
-  const parsed = JSON.parse(raw);
-  return Array.isArray(parsed) && parsed.every(p => typeof p === 'string') ? parsed : null;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.every(p => typeof p === 'string') ? parsed : null;
+  } catch {
+    console.warn(`Ignoring unreadable localStorage value for ${key}`);
+    return null;
+  }
 }
 
 interface SanitizeResult {

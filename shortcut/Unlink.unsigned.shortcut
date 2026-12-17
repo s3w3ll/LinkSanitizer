@@ -45,7 +45,7 @@
 			<key>WFWorkflowActionParameters</key>
 			<dict>
 				<key>UUID</key>
-				<string>EAB051BE-DC1A-48BE-9929-9931EC5ED98F</string>
+				<string>6F1C2B7E-3D4A-4E8B-9C51-0A7D2E4B8F13</string>
 				<key>WFInput</key>
 				<dict>
 					<key>WFSerializationType</key>
@@ -88,7 +88,7 @@
 						<key>Type</key>
 						<string>ActionOutput</string>
 						<key>OutputUUID</key>
-						<string>EAB051BE-DC1A-48BE-9929-9931EC5ED98F</string>
+						<string>6F1C2B7E-3D4A-4E8B-9C51-0A7D2E4B8F13</string>
 						<key>OutputName</key>
 						<string>Updated Text</string>
 					</dict>
@@ -117,7 +117,7 @@
 								<key>Type</key>
 								<string>ActionOutput</string>
 								<key>OutputUUID</key>
-								<string>EAB051BE-DC1A-48BE-9929-9931EC5ED98F</string>
+								<string>6F1C2B7E-3D4A-4E8B-9C51-0A7D2E4B8F13</string>
 								<key>OutputName</key>
 								<string>Updated Text</string>
 							</dict>

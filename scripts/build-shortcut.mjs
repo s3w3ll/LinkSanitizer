@@ -11,14 +11,16 @@
 // in JavaScript, which is how the self-test below checks it.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
 import { DEFAULT_TRACKING_PARAMS } from '../src/lib/tracking-params.ts';
 
 const OUT_DIR = new URL('../shortcut/', import.meta.url);
 
 // Special characters are escaped inside [...] because ICU gives some of them meaning there
 // (`&&` is set intersection).
-const names = DEFAULT_TRACKING_PARAMS.join('|');
+// Names are matched literally, so a param like `wt.mc_id` can't turn `.` into a wildcard.
+// Backslash-escaping these characters means the same in ICU and JavaScript.
+const escapeRegex = s => s.replace(/[.*+?^${}()|[\]\\&#-]/g, '\\$&');
+const names = DEFAULT_TRACKING_PARAMS.map(escapeRegex).join('|');
 // Where a link ends: a fragment, whitespace, a bracket or quote, or trailing punctuation
 // (like the full stop after a link in a sentence) followed by one of those or the end.
 const END = `(?=[#\\s<>"'\\(\\)]|[.,;:!?]+(?:[\\s<>"'\\(\\)]|$)|$)`;
@@ -64,6 +66,14 @@ const CASES = [
   ['Is this right? Yes & no.', 'Is this right? Yes & no.'],
   ['Have you seen https://a.com/p?', 'Have you seen https://a.com/p?'],
 ];
+// Escaping check with names that aren't in the list (yet): each must match itself and not a lookalike.
+for (const [name, lookalike] of [['wt.mc_id', 'wtxmc_id'], ['content-id', 'contentid'], ['a+b', 'aab']]) {
+  const re = new RegExp(`^${escapeRegex(name)}$`, 'i');
+  if (!re.test(name) || re.test(lookalike)) {
+    console.error(`FAIL escaping: ${name} -> ${escapeRegex(name)}`);
+    process.exit(1);
+  }
+}
 const failures = CASES.filter(([input, want]) => clean(input) !== want);
 if (failures.length) {
   for (const [input, want] of failures) console.error(`FAIL ${input}\n  got  ${clean(input)}\n  want ${want}`);
@@ -80,7 +90,8 @@ const textWith = variable => ({
 });
 const attachment = variable => ({ WFSerializationType: 'WFTextTokenAttachment', Value: variable });
 
-const stripId = randomUUID().toUpperCase();
+// Fixed, so regenerating with an unchanged list gives an identical file.
+const stripId = '6F1C2B7E-3D4A-4E8B-9C51-0A7D2E4B8F13';
 const cleaned = attachment(outputOf(stripId, 'Updated Text'));
 
 const shortcut = {

@@ -24,7 +24,7 @@ Have this folder open on the phone (for example on GitHub) so you can copy the p
 2. Tap the **ⓘ** (details) button and turn on **Show in Share Sheet**. A *Receive … from Share
    Sheet* action appears at the top.
    - Tap the input types and leave only **URLs** and **Text** selected.
-   - Set *If there's no input* to **Continue**, then choose **Clipboard**.
+   - Tap the option after *If there's no input* and choose **Get Clipboard**.
 3. Add a **Replace Text** action and tap the arrow to show more options:
    - **Regular Expression**: on
    - **Case Sensitive**: off

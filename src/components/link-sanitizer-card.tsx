@@ -13,21 +13,18 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { getLinkPreview } from '@/lib/getLinkPreview';
 import LinkPreviewDisplay from '@/components/ui/link-preview-display';
-
-// This is the global default list of tracking parameters.
-// It's used as the starting point for new users or when a user's localStorage is cleared.
-// To change the default list that all users start with (if they haven't customized their own),
-// you would modify this array directly in the code.
-const DEFAULT_TRACKING_PARAMS = [
-  'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
-  '_ga', 'ga_source', 'ga_medium', 'ga_term', 'ga_content', 'ga_campaign', 'ga_place',
-  'fbclid', 'gclid', 'msclkid', 'dclid', 'zanpid', 'cjevent', 'cjdata',
-  'aff', 'affiliate', 'affiliate_id', 'ref', 'referral', 'source', 'trk', 'trkid',
-  'trkcampaign', 'mc_cid', 'mc_eid', 'igshid', 'si', 'yclid', '_hsenc', '_hsmi',
-  'hsctatracking', 'mkt_tok', 'vero_conv', 'vero_id', 'trk_contact', 'trk_msg', 'trk_module', 'trk_sid', 'echobox', 'cid', 'gad_campaignid', 'gbraid', 'gad_source', 'gclsrc',
-].map(p => p.toLowerCase());
+import { DEFAULT_TRACKING_PARAMS, mergeNewDefaults } from '@/lib/tracking-params';
 
 const LOCALSTORAGE_PARAMS_KEY = 'linkSanitizer_customTrackingParams';
+// The defaults that existed when the visitor's list was last saved, so new ones can be told apart.
+const LOCALSTORAGE_KNOWN_DEFAULTS_KEY = 'linkSanitizer_knownDefaultParams';
+
+function readStringArray(key: string): string[] | null {
+  const raw = localStorage.getItem(key);
+  if (!raw) return null;
+  const parsed = JSON.parse(raw);
+  return Array.isArray(parsed) && parsed.every(p => typeof p === 'string') ? parsed : null;
+}
 
 interface SanitizeResult {
   cleaned: string;
@@ -148,25 +145,29 @@ export default function LinkSanitizerCard() {
   const [newParameterInput, setNewParameterInput] = useState('');
 
   const { toast } = useToast();
+  // Don't save until the stored list has been loaded, or the first render's defaults overwrite it.
+  // State (not a ref) so it flips in the same render as the loaded list.
+  const [hasLoadedParams, setHasLoadedParams] = useState(false);
 
   useEffect(() => {
     try {
-      const storedParams = localStorage.getItem(LOCALSTORAGE_PARAMS_KEY);
+      const storedParams = readStringArray(LOCALSTORAGE_PARAMS_KEY);
       if (storedParams) {
-        const parsedParams = JSON.parse(storedParams);
-        if (Array.isArray(parsedParams) && parsedParams.every(p => typeof p === 'string')) {
-          setTrackingParams(parsedParams);
-        }
+        const knownDefaults = readStringArray(LOCALSTORAGE_KNOWN_DEFAULTS_KEY);
+        setTrackingParams(mergeNewDefaults(storedParams, knownDefaults, DEFAULT_TRACKING_PARAMS));
       }
     } catch (error) {
       console.error("Error loading tracking params from localStorage:", error);
       setTrackingParams(DEFAULT_TRACKING_PARAMS);
     }
+    setHasLoadedParams(true);
   }, []);
 
   useEffect(() => {
+    if (!hasLoadedParams) return;
     try {
       localStorage.setItem(LOCALSTORAGE_PARAMS_KEY, JSON.stringify(trackingParams));
+      localStorage.setItem(LOCALSTORAGE_KNOWN_DEFAULTS_KEY, JSON.stringify(DEFAULT_TRACKING_PARAMS));
     } catch (error) {
       console.error("Error saving tracking params to localStorage:", error);
       toast({
@@ -175,7 +176,7 @@ export default function LinkSanitizerCard() {
         variant: "destructive",
       });
     }
-  }, [trackingParams, toast]);
+  }, [trackingParams, hasLoadedParams, toast]);
 
   const fetchPreviewData = useCallback(async () => {
     if (!cleanedUrl || inputError) {

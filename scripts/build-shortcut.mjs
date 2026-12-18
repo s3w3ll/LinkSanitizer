@@ -48,6 +48,8 @@ const CASES = [
   ['https://a.com/p?id=1&gclid=x#section', 'https://a.com/p?id=1#section'],
   ['https://a.com/p?gclid=x#section', 'https://a.com/p#section'],
   ['https://youtu.be/abc?si=xyz&t=42', 'https://youtu.be/abc?t=42'],
+  // Instagram share link: base64 value ending in "=" must go too.
+  ['https://www.instagram.com/reel/DhAqXm2PHnF/?evlk=MTl1OHA4OGZjNXBqcg==', 'https://www.instagram.com/reel/DhAqXm2PHnF/'],
   ['https://a.com/#ref', 'https://a.com/#ref'],
   ['https://a.com/p?fbclid', 'https://a.com/p'],
   ['Look: https://a.com/p?id=1&utm_source=x cool', 'Look: https://a.com/p?id=1 cool'],

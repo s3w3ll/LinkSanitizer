@@ -14,7 +14,7 @@ export const DEFAULT_TRACKING_PARAMS: string[] = Array.from(new Set([
   'mtm_source', 'mtm_medium', 'mtm_campaign', 'mtm_keyword', 'mtm_content', 'mtm_cid',
   'pk_campaign', 'pk_kwd', 'pk_source', 'pk_medium', 'pk_content',
   // Social platforms
-  'fbclid', 'fb_source', 'mibextid', 'igshid', 'igsh', 'ttclid', 'twclid', 'li_fat_id',
+  'fbclid', 'fb_source', 'mibextid', 'igshid', 'igsh', 'evlk', 'ttclid', 'twclid', 'li_fat_id',
   'sccid', 'epik', 'rdt_cid', 'si',
   // Other ad networks
   'msclkid', 'yclid', '_openstat', 's_kwcid', 'ef_id', 'tblci', 'dicbo', 'ocid',

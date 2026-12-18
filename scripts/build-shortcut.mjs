@@ -4,14 +4,15 @@
 //   node scripts/build-shortcut.mjs
 //
 // Needs Node 23.6+ (imports the .ts list directly). Writes to shortcut/:
-//   strip-pattern.txt         regex for the "Replace Text" action
+//   site-pattern.txt          regex for the 1st "Replace Text" action (whole query, some sites)
+//   strip-pattern.txt         regex for the 2nd "Replace Text" action (listed params, any site)
 //   Unlink.unsigned.shortcut  ready to sign on a Mac (see shortcut/README.md)
 //
-// The pattern is ICU regex (what Shortcuts runs). It's written to mean the same thing
-// in JavaScript, which is how the self-test below checks it.
+// The patterns are ICU regex (what Shortcuts runs). They're written to mean the same thing
+// in JavaScript, which is how the self-test below checks them.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { DEFAULT_TRACKING_PARAMS } from '../src/lib/tracking-params.ts';
+import { DEFAULT_TRACKING_PARAMS, STRIP_ALL_PARAMS_HOSTS } from '../src/lib/tracking-params.ts';
 import { SHORTCUT_INSTALL_URL } from '../src/lib/site.ts';
 
 const OUT_DIR = new URL('../shortcut/', import.meta.url);
@@ -36,8 +37,17 @@ const STRIP = [
   `(?:\\&${P})+(?=\\&|${END})`, // blocked params after a kept one: drop each with its leading &
 ].join('|');
 
+// Sites whose whole query goes, whatever the names (STRIP_ALL_PARAMS_HOSTS). Group 1 is the link
+// up to the ?, so the action replaces each match with "$1". The host must be followed by a port,
+// / or ?, so look-alikes such as instagram.com.example.org don't match.
+const hosts = STRIP_ALL_PARAMS_HOSTS.map(escapeRegex).join('|');
+const HOST_STRIP =
+  `(https?://(?:[a-z0-9-]+\\.)*(?:${hosts})(?::\\d+)?(?:/[^?#\\s<>"'\\(\\)]*)?)` +
+  `\\?[^#\\s<>"'\\(\\)]*?${END}`;
+
 // ---- self-test: refuse to write a pattern that mangles links ----
-const clean = s => s.replace(new RegExp(STRIP, 'gi'), '');
+// Same order as the Shortcut's actions: site rule first, then the name list.
+const clean = s => s.replace(new RegExp(HOST_STRIP, 'gi'), '$1').replace(new RegExp(STRIP, 'gi'), '');
 const CASES = [
   ['https://a.com/p?utm_source=x&utm_medium=y', 'https://a.com/p'],
   ['https://a.com/p?id=5&utm_source=x', 'https://a.com/p?id=5'],
@@ -48,8 +58,18 @@ const CASES = [
   ['https://a.com/p?id=1&gclid=x#section', 'https://a.com/p?id=1#section'],
   ['https://a.com/p?gclid=x#section', 'https://a.com/p#section'],
   ['https://youtu.be/abc?si=xyz&t=42', 'https://youtu.be/abc?t=42'],
-  // Instagram share link: base64 value ending in "=" must go too.
+  // Instagram: the share ID's param name changes on every share, so the whole query goes.
   ['https://www.instagram.com/reel/DhAqXm2PHnF/?evlk=MTl1OHA4OGZjNXBqcg==', 'https://www.instagram.com/reel/DhAqXm2PHnF/'],
+  ['https://www.instagram.com/reel/DhAqXm2PHnF/?bqrl=MTl1OHA4OGZjNXBqcg==', 'https://www.instagram.com/reel/DhAqXm2PHnF/'],
+  ['https://instagram.com/p/ABC/?img_index=2&utm_source=ig_web', 'https://instagram.com/p/ABC/'],
+  ['https://www.instagram.com/reel/X/?zzzz=a#c', 'https://www.instagram.com/reel/X/#c'],
+  ['Watch https://www.instagram.com/reel/X/?qwer=abc. So good', 'Watch https://www.instagram.com/reel/X/. So good'],
+  ['(https://www.instagram.com/reel/X?a=1&b=2)', '(https://www.instagram.com/reel/X)'],
+  ['https://www.instagram.com/reel/X/?abcd=1 and https://a.com/p?id=1&utm_source=x',
+    'https://www.instagram.com/reel/X/ and https://a.com/p?id=1'],
+  // Other sites keep their unlisted params, including look-alike hosts.
+  ['https://notinstagram.com/x?keep=1', 'https://notinstagram.com/x?keep=1'],
+  ['https://instagram.com.example.org/x?keep=1', 'https://instagram.com.example.org/x?keep=1'],
   ['https://a.com/#ref', 'https://a.com/#ref'],
   ['https://a.com/p?fbclid', 'https://a.com/p'],
   ['Look: https://a.com/p?id=1&utm_source=x cool', 'Look: https://a.com/p?id=1 cool'],
@@ -94,6 +114,7 @@ const textWith = variable => ({
 const attachment = variable => ({ WFSerializationType: 'WFTextTokenAttachment', Value: variable });
 
 // Fixed, so regenerating with an unchanged list gives an identical file.
+const hostStripId = '2A9E5C1D-8B3F-4D7A-A6E2-5F0C9B1D3E74';
 const stripId = '6F1C2B7E-3D4A-4E8B-9C51-0A7D2E4B8F13';
 const cleaned = attachment(outputOf(stripId, 'Updated Text'));
 
@@ -113,8 +134,19 @@ const shortcut = {
     {
       WFWorkflowActionIdentifier: 'is.workflow.actions.replacetext',
       WFWorkflowActionParameters: {
-        UUID: stripId,
+        UUID: hostStripId,
         WFInput: textWith(inputVar),
+        WFReplaceTextFind: HOST_STRIP,
+        WFReplaceTextReplace: '$1',
+        WFReplaceTextRegularExpression: true,
+        WFReplaceTextCaseSensitive: false,
+      },
+    },
+    {
+      WFWorkflowActionIdentifier: 'is.workflow.actions.replacetext',
+      WFWorkflowActionParameters: {
+        UUID: stripId,
+        WFInput: textWith(outputOf(hostStripId, 'Updated Text')),
         WFReplaceTextFind: STRIP,
         WFReplaceTextReplace: '',
         WFReplaceTextRegularExpression: true,
@@ -159,20 +191,28 @@ ${toPlist(shortcut)}
 </plist>
 `;
 
-const patternFile = new URL('strip-pattern.txt', OUT_DIR);
-const patternChanged = !existsSync(patternFile) || readFileSync(patternFile, 'utf8') !== STRIP;
+const patterns = { 'site-pattern.txt': HOST_STRIP, 'strip-pattern.txt': STRIP };
+const changed = Object.entries(patterns)
+  .filter(([file, pattern]) => {
+    const url = new URL(file, OUT_DIR);
+    return !existsSync(url) || readFileSync(url, 'utf8') !== pattern;
+  })
+  .map(([file]) => file);
 
 mkdirSync(OUT_DIR, { recursive: true });
-writeFileSync(patternFile, STRIP);
+for (const [file, pattern] of Object.entries(patterns)) writeFileSync(new URL(file, OUT_DIR), pattern);
 writeFileSync(new URL('Unlink.unsigned.shortcut', OUT_DIR), plist);
-console.log(`Self-test ${CASES.length}/${CASES.length} passed. ${DEFAULT_TRACKING_PARAMS.length} params -> shortcut/`);
+console.log(
+  `Self-test ${CASES.length}/${CASES.length} passed. ` +
+  `${DEFAULT_TRACKING_PARAMS.length} params, ${STRIP_ALL_PARAMS_HOSTS.length} strip-all site(s) -> shortcut/`,
+);
 
 // The shared iCloud link is a frozen copy of the Shortcut, so it doesn't pick this up by itself.
-if (patternChanged && SHORTCUT_INSTALL_URL) {
+if (changed.length && SHORTCUT_INSTALL_URL) {
   console.warn(`
-The pattern changed, but the site's install link still gives people the old Shortcut:
+${changed.join(' and ')} changed, but the site's install link still gives people the old Shortcut:
   ${SHORTCUT_INSTALL_URL}
-Paste shortcut/strip-pattern.txt into Unlink on your iPhone, share it again
+Paste the changed pattern(s) from shortcut/ into Unlink on your iPhone, share it again
 (long-press > Share > Copy iCloud Link) and put the new link in SHORTCUT_INSTALL_URL
 in src/lib/site.ts.`);
 }

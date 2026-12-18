@@ -13,7 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { getLinkPreview } from '@/lib/getLinkPreview';
 import LinkPreviewDisplay from '@/components/ui/link-preview-display';
-import { DEFAULT_TRACKING_PARAMS, mergeNewDefaults } from '@/lib/tracking-params';
+import { DEFAULT_TRACKING_PARAMS, mergeNewDefaults, stripsAllParams } from '@/lib/tracking-params';
 
 const LOCALSTORAGE_PARAMS_KEY = 'linkSanitizer_customTrackingParams';
 // The defaults that existed when the visitor's list was last saved, so new ones can be told apart.
@@ -69,6 +69,7 @@ function sanitizeUrl(urlString: string, trackingParamsToRemove: string[]): Sanit
 
     const lowercasedTrackingParams = trackingParamsToRemove.map(p => p.toLowerCase());
     const isYoutube = url.hostname.includes('youtube.com') || url.hostname.includes('youtu.be');
+    const removeAllQueryParams = stripsAllParams(url.hostname);
 
     for (const [key, value] of queryParams.entries()) {
       const lowerKey = key.toLowerCase();
@@ -78,7 +79,7 @@ function sanitizeUrl(urlString: string, trackingParamsToRemove: string[]): Sanit
         if (!isNaN(parsedTime)) {
           youtubeTimestampSeconds = parsedTime;
         }
-      } else if (!lowercasedTrackingParams.includes(lowerKey)) {
+      } else if (!removeAllQueryParams && !lowercasedTrackingParams.includes(lowerKey)) {
         newQueryParams.append(key, value);
         foundNonBlockedQueryKeys.add(key);
       } else {

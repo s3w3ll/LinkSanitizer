@@ -14,7 +14,7 @@ export const DEFAULT_TRACKING_PARAMS: string[] = Array.from(new Set([
   'mtm_source', 'mtm_medium', 'mtm_campaign', 'mtm_keyword', 'mtm_content', 'mtm_cid',
   'pk_campaign', 'pk_kwd', 'pk_source', 'pk_medium', 'pk_content',
   // Social platforms
-  'fbclid', 'fb_source', 'mibextid', 'igshid', 'igsh', 'evlk', 'ttclid', 'twclid', 'li_fat_id',
+  'fbclid', 'fb_source', 'mibextid', 'igshid', 'igsh', 'ttclid', 'twclid', 'li_fat_id',
   'sccid', 'epik', 'rdt_cid', 'si',
   // Other ad networks
   'msclkid', 'yclid', '_openstat', 's_kwcid', 'ef_id', 'tblci', 'dicbo', 'ocid',
@@ -32,6 +32,19 @@ export const DEFAULT_TRACKING_PARAMS: string[] = Array.from(new Set([
   'ref', 'referral', 'source', 'cid', 'trk', 'trkid', 'trkcampaign',
   'trk_contact', 'trk_msg', 'trk_module', 'trk_sid', 'echobox', 'xtor',
 ].map(p => p.toLowerCase())));
+
+// Sites whose links never need a query string, so every parameter is removed, whatever its name.
+// For sites that disguise tracking under a new random name on each share, where a name list
+// can't keep up. Subdomains count too (www.instagram.com).
+//   instagram.com: share links carry a share ID under a random 4-letter name (evlk=, bqrl=, ...).
+//     Posts and reels open from the path alone. Trade-off: img_index (which carousel slide to
+//     open on) is dropped too, so carousels open on the first slide.
+export const STRIP_ALL_PARAMS_HOSTS: readonly string[] = ['instagram.com'];
+
+export function stripsAllParams(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return STRIP_ALL_PARAMS_HOSTS.some(h => host === h || host.endsWith(`.${h}`));
+}
 
 // Frozen snapshot of the defaults as they were before the app started recording which
 // defaults a visitor had seen (commit 613fa94). Every visitor from that era has exactly

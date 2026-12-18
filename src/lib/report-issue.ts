@@ -1,8 +1,9 @@
 // Pre-filled GitHub issue links for reporting cleaning mistakes from the website.
 //
 // Privacy: the issue is public, and a full link carries exactly the IDs this site exists to
-// remove. So a report holds only the site's hostname and parameter NAMES: never parameter
-// values, the path or the full link. The visitor sees and edits it on GitHub before posting.
+// remove. So a report holds only the site's hostname and parameter NAMES (filtered, see
+// looksLikeParamName): never parameter values, the path or the full link. The visitor sees and
+// edits it on GitHub before posting.
 
 import { REPO_URL } from '@/lib/site';
 import { DEFAULT_TRACKING_PARAMS, stripsAllParams } from '@/lib/tracking-params';
@@ -19,7 +20,21 @@ interface ReportDetails {
   customisedList: boolean;
 }
 
-const code = (names: string[]) => (names.length ? names.map(n => `\`${n}\``).join(', ') : '_none_');
+// A "name" can itself be data: `?a8f3k29xq7` has no `=`, so the token is the key, and a
+// fragment like `#/account?token=x` parses to the key `/account?token`. Only short, plain
+// names that look like parameter names go in the issue: they must start with a letter or _,
+// have at most two digits (tokens and IDs are digit-heavy) and stay under 30 characters.
+// Anything else is counted, not shown.
+const looksLikeParamName = (name: string) =>
+  /^[A-Za-z_][A-Za-z0-9_.\-]{0,29}$/.test(name) && (name.match(/\d/g) ?? []).length <= 2;
+
+function code(names: string[]): string {
+  const shown = names.filter(looksLikeParamName);
+  const hidden = names.length - shown.length;
+  const parts = shown.map(n => `\`${n}\``);
+  if (hidden) parts.push(`plus ${hidden} hidden because ${hidden === 1 ? 'it looks' : 'they look'} like data, not a name`);
+  return parts.length ? parts.join(', ') : '_none_';
+}
 
 export function buildReportUrl(kind: ReportKind, { host, params, customisedList }: ReportDetails): string {
   const version = process.env.NEXT_PUBLIC_COMMIT_SHA?.slice(0, 7) ?? 'local build';

@@ -51,6 +51,26 @@ interface LinkPreviewData {
   iconUrl?: string;
 }
 
+interface RawParam {
+  key: string;
+  value: string;
+  /** The parameter exactly as it appeared in the link, e.g. `amp` or `q=a%20b`. */
+  segment: string;
+}
+
+/**
+ * Splits a query or hash string into its parameters, keeping each one's original text.
+ * Rebuilding through URLSearchParams would rewrite kept parameters (`?amp` becomes
+ * `?amp=`, `%20` becomes `+`), which can break links that are otherwise left alone.
+ */
+function splitRawParams(raw: string): RawParam[] {
+  return raw.split('&').filter(Boolean).map(segment => {
+    // Decode one segment the same way URLSearchParams would.
+    const [key = '', value = ''] = new URLSearchParams(segment).entries().next().value ?? [];
+    return { key, value, segment };
+  });
+}
+
 function sanitizeUrl(urlString: string, trackingParamsToRemove: string[]): SanitizeResult {
   if (!urlString.trim()) {
     return { cleaned: '', timestamp: null, wasSanitized: false, suggestedParams: [] };
@@ -63,8 +83,7 @@ function sanitizeUrl(urlString: string, trackingParamsToRemove: string[]): Sanit
 
   try {
     const url = new URL(processedUrlString);
-    const queryParams = new URLSearchParams(url.search);
-    const newQueryParams = new URLSearchParams();
+    const keptQuerySegments: string[] = [];
     let youtubeTimestampSeconds: number | null = null;
     let paramRemoved = false;
     const foundNonBlockedQueryKeys = new Set<string>();
@@ -74,45 +93,43 @@ function sanitizeUrl(urlString: string, trackingParamsToRemove: string[]): Sanit
     const isYoutube = url.hostname.includes('youtube.com') || url.hostname.includes('youtu.be');
     const removeAllQueryParams = stripsAllParams(url.hostname);
 
-    for (const [key, value] of queryParams.entries()) {
+    for (const { key, value, segment } of splitRawParams(url.search.slice(1))) {
       const lowerKey = key.toLowerCase();
       if (isYoutube && lowerKey === 't') {
-        newQueryParams.append(key, value);
+        keptQuerySegments.push(segment);
         const parsedTime = parseInt(value, 10);
         if (!isNaN(parsedTime)) {
           youtubeTimestampSeconds = parsedTime;
         }
       } else if (!removeAllQueryParams && !lowercasedTrackingParams.includes(lowerKey)) {
-        newQueryParams.append(key, value);
+        keptQuerySegments.push(segment);
         foundNonBlockedQueryKeys.add(key);
       } else {
         paramRemoved = true;
         removedKeys.add(lowerKey);
       }
     }
-    url.search = newQueryParams.toString();
+    url.search = keptQuerySegments.join('&');
 
     const foundNonBlockedHashKeys = new Set<string>();
     if (url.hash && url.hash.length > 1 && url.hash.includes('=')) {
-      const hashContent = url.hash.substring(1);
-      const currentHashParams = new URLSearchParams(hashContent);
-      const newHashParams = new URLSearchParams();
+      const keptHashSegments: string[] = [];
       let actualHashChangeMade = false;
 
-      for (const [key, value] of currentHashParams.entries()) {
+      for (const { key, segment } of splitRawParams(url.hash.substring(1))) {
         const lowerKey = key.toLowerCase();
         if (lowercasedTrackingParams.includes(lowerKey)) {
           paramRemoved = true;
           removedKeys.add(lowerKey);
           actualHashChangeMade = true;
         } else {
-          newHashParams.append(key, value);
+          keptHashSegments.push(segment);
           foundNonBlockedHashKeys.add(key);
         }
       }
 
       if (actualHashChangeMade) {
-        const newHashString = newHashParams.toString();
+        const newHashString = keptHashSegments.join('&');
         url.hash = newHashString ? `#${newHashString}` : '';
       }
     }

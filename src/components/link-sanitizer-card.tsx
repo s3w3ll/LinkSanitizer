@@ -8,12 +8,13 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
-import { Clipboard, Check, Youtube, AlertTriangle, RotateCcw, Sparkles, Settings, Trash2, X, PlusCircle } from 'lucide-react';
+import { Clipboard, Check, Youtube, AlertTriangle, RotateCcw, Sparkles, Settings, Trash2, X, PlusCircle, Flag } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { getLinkPreview } from '@/lib/getLinkPreview';
 import LinkPreviewDisplay from '@/components/ui/link-preview-display';
 import { DEFAULT_TRACKING_PARAMS, mergeNewDefaults, stripsAllParams } from '@/lib/tracking-params';
+import { buildReportUrl, type ReportKind } from '@/lib/report-issue';
 
 const LOCALSTORAGE_PARAMS_KEY = 'linkSanitizer_customTrackingParams';
 // The defaults that existed when the visitor's list was last saved, so new ones can be told apart.
@@ -39,6 +40,7 @@ interface SanitizeResult {
   error?: string;
   wasSanitized: boolean;
   suggestedParams?: string[];
+  removedParams?: string[]; // names only (lowercased), for "this broke my link" reports
 }
 
 interface LinkPreviewData {
@@ -66,6 +68,7 @@ function sanitizeUrl(urlString: string, trackingParamsToRemove: string[]): Sanit
     let youtubeTimestampSeconds: number | null = null;
     let paramRemoved = false;
     const foundNonBlockedQueryKeys = new Set<string>();
+    const removedKeys = new Set<string>();
 
     const lowercasedTrackingParams = trackingParamsToRemove.map(p => p.toLowerCase());
     const isYoutube = url.hostname.includes('youtube.com') || url.hostname.includes('youtu.be');
@@ -84,6 +87,7 @@ function sanitizeUrl(urlString: string, trackingParamsToRemove: string[]): Sanit
         foundNonBlockedQueryKeys.add(key);
       } else {
         paramRemoved = true;
+        removedKeys.add(lowerKey);
       }
     }
     url.search = newQueryParams.toString();
@@ -99,6 +103,7 @@ function sanitizeUrl(urlString: string, trackingParamsToRemove: string[]): Sanit
         const lowerKey = key.toLowerCase();
         if (lowercasedTrackingParams.includes(lowerKey)) {
           paramRemoved = true;
+          removedKeys.add(lowerKey);
           actualHashChangeMade = true;
         } else {
           newHashParams.append(key, value);
@@ -124,7 +129,10 @@ function sanitizeUrl(urlString: string, trackingParamsToRemove: string[]): Sanit
 
     const suggestedParams = Array.from(new Set([...foundNonBlockedQueryKeys, ...foundNonBlockedHashKeys]));
 
-    return { cleaned, timestamp: timestampDisplay, wasSanitized: paramRemoved, error: undefined, suggestedParams };
+    return {
+      cleaned, timestamp: timestampDisplay, wasSanitized: paramRemoved, error: undefined,
+      suggestedParams, removedParams: Array.from(removedKeys),
+    };
   } catch (e) {
     try {
       new URL(urlString); 
@@ -143,6 +151,7 @@ export default function LinkSanitizerCard() {
   const [inputError, setInputError] = useState<string | null>(null);
   const [wasSanitized, setWasSanitized] = useState(false);
   const [suggestedParams, setSuggestedParams] = useState<string[]>([]);
+  const [removedParams, setRemovedParams] = useState<string[]>([]);
 
   const [showPreview, setShowPreview] = useState(false);
   const [previewData, setPreviewData] = useState<LinkPreviewData | null>(null);
@@ -228,6 +237,7 @@ export default function LinkSanitizerCard() {
       setIsPreviewLoading(false);
       setPreviewError(null);
       setSuggestedParams([]);
+      setRemovedParams([]);
       return;
     }
 
@@ -237,6 +247,7 @@ export default function LinkSanitizerCard() {
     setInputError(result.error || null);
     setWasSanitized(result.wasSanitized && !result.error);
     setSuggestedParams(result.suggestedParams || []);
+    setRemovedParams(result.removedParams || []);
 
     if (result.cleaned && !result.error) {
       fetchPreviewData();
@@ -307,6 +318,16 @@ export default function LinkSanitizerCard() {
   const handleResetToDefaults = () => {
     setTrackingParams(DEFAULT_TRACKING_PARAMS);
     toast({ description: "Tracking parameters reset to defaults." });
+  };
+
+  // Report links carry only the host and parameter names (see lib/report-issue.ts).
+  const reportUrl = (kind: ReportKind, params: string[]) => {
+    let host = '';
+    try { host = new URL(cleanedUrl).hostname; } catch { /* link only shows for a valid cleaned URL */ }
+    const customisedList =
+      trackingParams.length !== DEFAULT_TRACKING_PARAMS.length ||
+      trackingParams.some(p => !DEFAULT_TRACKING_PARAMS.includes(p));
+    return buildReportUrl(kind, { host, params, customisedList });
   };
 
 
@@ -497,9 +518,31 @@ export default function LinkSanitizerCard() {
         </Accordion>
 
       </CardContent>
-      {cleanedUrl && !inputError && <CardFooter className="text-xs text-muted-foreground pt-4">
-        Share your links without the extra baggage!
-      </CardFooter>}
+      {cleanedUrl && !inputError && (suggestedParams.length > 0 || removedParams.length > 0) && (
+        <CardFooter className="flex-col items-start gap-1 text-xs text-muted-foreground pt-4">
+          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            <Flag className="h-3.5 w-3.5 shrink-0" />
+            <span>Something not right?</span>
+            {suggestedParams.length > 0 && (
+              <a href={reportUrl('missed', suggestedParams)} target="_blank" rel="noopener noreferrer"
+                 className="font-medium text-primary hover:underline underline-offset-2">
+                Report a tracker it missed
+              </a>
+            )}
+            {suggestedParams.length > 0 && removedParams.length > 0 && <span aria-hidden>·</span>}
+            {removedParams.length > 0 && (
+              <a href={reportUrl('broken', removedParams)} target="_blank" rel="noopener noreferrer"
+                 className="font-medium text-primary hover:underline underline-offset-2">
+                Report a broken link
+              </a>
+            )}
+          </p>
+          <p>
+            Opens a GitHub issue with just the site and parameter names, never their values.
+            You can check it before posting.
+          </p>
+        </CardFooter>
+      )}
     </Card>
   );
 }

@@ -47,6 +47,20 @@ shortcuts sign --mode anyone --input shortcut/Unlink.unsigned.shortcut --output 
 Then open `Unlink.shortcut`, or AirDrop it to your phone. With `--mode anyone`, anyone you send
 the file to can import it.
 
+## Sharing a one-tap install link
+
+The website can offer an **Add the Shortcut** link (and a QR code on computers) instead of these
+build steps. To set it up:
+
+1. Build Unlink on an iPhone using Option A.
+2. In Shortcuts, long-press Unlink and choose **Share**, then **Copy iCloud Link**.
+3. Set `SHORTCUT_INSTALL_URL` in `src/lib/site.ts` to that link.
+
+The link is a frozen copy: people who install it don't get later changes to the list. After
+changing the list, `node scripts/build-shortcut.mjs` prints a reminder. Paste the new pattern into
+Unlink, share it again, and replace the link. Anyone who installed the old version can reinstall
+from the site.
+
 ## Differences from the website
 
 - It only uses the default list. Parameters you've added or removed on the website (stored in

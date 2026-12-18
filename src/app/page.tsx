@@ -1,7 +1,8 @@
 import LinkSanitizerCard from '@/components/link-sanitizer-card';
 import WhyCleanLinks from '@/components/why-clean-links';
-import { Link2, Github, Smartphone, ArrowUpRight } from 'lucide-react';
-import { REPO_URL, SHORTCUT_GUIDE_URL } from '@/lib/site';
+import ShortcutPromo from '@/components/shortcut-promo';
+import { Link2, Github } from 'lucide-react';
+import { REPO_URL } from '@/lib/site';
 
 export default function Home() {
   const commitSha = process.env.NEXT_PUBLIC_COMMIT_SHA;
@@ -40,20 +41,7 @@ export default function Home() {
       <main className="w-full flex flex-col items-center gap-14 sm:gap-16">
         <div className="w-full max-w-2xl animate-fade-slide-up space-y-4">
           <LinkSanitizerCard />
-          {/* Inline text (not flex) so the icon stays beside the words when it wraps on phones. */}
-          <p className="text-sm text-muted-foreground text-center text-balance">
-            <Smartphone className="inline-block h-4 w-4 mr-1.5 align-[-3px]" />
-            On iPhone or iPad? Clean links straight from the share menu.{' '}
-            <a
-              href={SHORTCUT_GUIDE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-0.5 whitespace-nowrap font-medium text-primary hover:underline underline-offset-4"
-            >
-              Get the Shortcut
-              <ArrowUpRight className="h-4 w-4" />
-            </a>
-          </p>
+          <ShortcutPromo />
         </div>
         <WhyCleanLinks />
       </main>

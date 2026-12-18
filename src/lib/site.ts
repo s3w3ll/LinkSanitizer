@@ -12,3 +12,9 @@ export const SELF_HOST_GUIDE_URL = `${REPO_URL}#host-your-own-copy`;
 // Build guide for the "Unlink" Apple Shortcut. HEAD resolves to the repo's default branch,
 // so this works for forks whatever their branch is called.
 export const SHORTCUT_GUIDE_URL = `${REPO_URL}/blob/HEAD/shortcut/README.md`;
+
+// One-tap install link for the Shortcut: on an iPhone with Unlink installed, open Shortcuts,
+// long-press Unlink, then Share > Copy iCloud Link, and paste it here.
+// While this is null, the site links to the build guide instead.
+// The link is a snapshot: after changing the param list, re-share and replace it.
+export const SHORTCUT_INSTALL_URL: string | null = null;

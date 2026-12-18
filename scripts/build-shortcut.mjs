@@ -10,8 +10,9 @@
 // The pattern is ICU regex (what Shortcuts runs). It's written to mean the same thing
 // in JavaScript, which is how the self-test below checks it.
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { DEFAULT_TRACKING_PARAMS } from '../src/lib/tracking-params.ts';
+import { SHORTCUT_INSTALL_URL } from '../src/lib/site.ts';
 
 const OUT_DIR = new URL('../shortcut/', import.meta.url);
 
@@ -156,7 +157,20 @@ ${toPlist(shortcut)}
 </plist>
 `;
 
+const patternFile = new URL('strip-pattern.txt', OUT_DIR);
+const patternChanged = !existsSync(patternFile) || readFileSync(patternFile, 'utf8') !== STRIP;
+
 mkdirSync(OUT_DIR, { recursive: true });
-writeFileSync(new URL('strip-pattern.txt', OUT_DIR), STRIP);
+writeFileSync(patternFile, STRIP);
 writeFileSync(new URL('Unlink.unsigned.shortcut', OUT_DIR), plist);
 console.log(`Self-test ${CASES.length}/${CASES.length} passed. ${DEFAULT_TRACKING_PARAMS.length} params -> shortcut/`);
+
+// The shared iCloud link is a frozen copy of the Shortcut, so it doesn't pick this up by itself.
+if (patternChanged && SHORTCUT_INSTALL_URL) {
+  console.warn(`
+The pattern changed, but the site's install link still gives people the old Shortcut:
+  ${SHORTCUT_INSTALL_URL}
+Paste shortcut/strip-pattern.txt into Unlink on your iPhone, share it again
+(long-press > Share > Copy iCloud Link) and put the new link in SHORTCUT_INSTALL_URL
+in src/lib/site.ts.`);
+}

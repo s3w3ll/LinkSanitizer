@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Clipboard, Check, Youtube, AlertTriangle, RotateCcw, Sparkles, Settings, Trash2, X, PlusCircle, Flag } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
-import { getLinkPreview } from '@/lib/getLinkPreview';
+import { getLinkPreview, isPreviewable, PREVIEW_LIMIT_MESSAGE } from '@/lib/getLinkPreview';
 import LinkPreviewDisplay from '@/components/ui/link-preview-display';
 import { DEFAULT_TRACKING_PARAMS, mergeNewDefaults, stripsAllParams } from '@/lib/tracking-params';
 import { buildReportUrl, type ReportKind } from '@/lib/report-issue';
@@ -195,34 +195,56 @@ export default function LinkSanitizerCard() {
     }
   }, [trackingParams, hasLoadedParams, toast]);
 
-  const fetchPreviewData = useCallback(async () => {
-    if (!cleanedUrl || inputError) {
+  // The free preview service allows only a few requests a day per IP address, so:
+  // wait until typing stops, skip half-typed URLs, reuse earlier previews, and pause after a 429.
+  const previewCache = useRef(new Map<string, { data: LinkPreviewData | null; error: string | null }>());
+  const previewPausedUntil = useRef(0);
+
+  useEffect(() => {
+    if (!cleanedUrl || inputError || !isPreviewable(cleanedUrl)) {
       setShowPreview(false);
       setPreviewData(null);
       setPreviewError(null);
       setIsPreviewLoading(false);
       return;
     }
-    setIsPreviewLoading(true);
-    setPreviewError(null);
-    setPreviewData(null);
-    setShowPreview(true); 
 
-    try {
-      const result = await getLinkPreview(cleanedUrl);
-      if (result.data) {
-        setPreviewData(result.data);
-      } else {
-        setPreviewData(null);
-      }
-      setPreviewError(result.error);
-    } catch (e: any) {
-      console.error("Error calling getLinkPreview:", e);
-      setPreviewData(null);
-      setPreviewError("An unexpected error occurred while fetching preview.");
-    } finally {
+    setShowPreview(true);
+    const cached = previewCache.current.get(cleanedUrl);
+    if (cached) {
+      setPreviewData(cached.data);
+      setPreviewError(cached.error);
       setIsPreviewLoading(false);
+      return;
     }
+    if (Date.now() < previewPausedUntil.current) {
+      setPreviewData(null);
+      setPreviewError(PREVIEW_LIMIT_MESSAGE);
+      setIsPreviewLoading(false);
+      return;
+    }
+
+    setPreviewData(null);
+    setPreviewError(null);
+    setIsPreviewLoading(true);
+    let stale = false; // set when the URL changes again, so an old response can't overwrite a newer one
+    const timer = setTimeout(async () => {
+      const result = await getLinkPreview(cleanedUrl);
+      if (result.rateLimitedUntil) {
+        previewPausedUntil.current = result.rateLimitedUntil;
+      } else {
+        previewCache.current.set(cleanedUrl, { data: result.data, error: result.error });
+      }
+      if (stale) return;
+      setPreviewData(result.data);
+      setPreviewError(result.error);
+      setIsPreviewLoading(false);
+    }, 700);
+
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
   }, [cleanedUrl, inputError]);
 
 
@@ -232,10 +254,6 @@ export default function LinkSanitizerCard() {
       setYoutubeTimestampDisplay(null);
       setInputError(null);
       setWasSanitized(false);
-      setShowPreview(false);
-      setPreviewData(null);
-      setIsPreviewLoading(false);
-      setPreviewError(null);
       setSuggestedParams([]);
       setRemovedParams([]);
       return;
@@ -248,16 +266,8 @@ export default function LinkSanitizerCard() {
     setWasSanitized(result.wasSanitized && !result.error);
     setSuggestedParams(result.suggestedParams || []);
     setRemovedParams(result.removedParams || []);
-
-    if (result.cleaned && !result.error) {
-      fetchPreviewData();
-    } else {
-      setShowPreview(false);
-      setPreviewData(null);
-      setPreviewError(null);
-      setIsPreviewLoading(false);
-    }
-  }, [originalUrl, trackingParams, fetchPreviewData]);
+    // The preview follows cleanedUrl in its own effect above.
+  }, [originalUrl, trackingParams]);
 
 
   const handleCopy = useCallback(async () => {

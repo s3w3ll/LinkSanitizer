@@ -17,4 +17,5 @@ export const SHORTCUT_GUIDE_URL = `${REPO_URL}/blob/HEAD/shortcut/README.md`;
 // long-press Unlink, then Share > Copy iCloud Link, and paste it here.
 // While this is null, the site links to the build guide instead.
 // The link is a snapshot: after changing the param list, re-share and replace it.
-export const SHORTCUT_INSTALL_URL: string | null = null;
+export const SHORTCUT_INSTALL_URL: string | null =
+  'https://www.icloud.com/shortcuts/095c8654b89743c9a4dd69fea8bf533d';

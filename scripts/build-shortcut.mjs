@@ -130,9 +130,11 @@ const shortcut = {
   WFWorkflowHasShortcutInputVariables: true,
   // Run from the Shortcuts app or a widget with nothing shared: clean the clipboard instead.
   WFWorkflowNoInputBehavior: { Name: 'WFWorkflowNoInputBehaviorGetClipboard', Parameters: {} },
+  // Action names and keys match a Shortcut built on an iPhone and exported (December 2026).
+  // An empty "Replace with" is stored by leaving WFReplaceTextReplace out.
   WFWorkflowActions: [
     {
-      WFWorkflowActionIdentifier: 'is.workflow.actions.replacetext',
+      WFWorkflowActionIdentifier: 'is.workflow.actions.text.replace',
       WFWorkflowActionParameters: {
         UUID: hostStripId,
         WFInput: textWith(inputVar),
@@ -143,12 +145,11 @@ const shortcut = {
       },
     },
     {
-      WFWorkflowActionIdentifier: 'is.workflow.actions.replacetext',
+      WFWorkflowActionIdentifier: 'is.workflow.actions.text.replace',
       WFWorkflowActionParameters: {
         UUID: stripId,
         WFInput: textWith(outputOf(hostStripId, 'Updated Text')),
         WFReplaceTextFind: STRIP,
-        WFReplaceTextReplace: '',
         WFReplaceTextRegularExpression: true,
         WFReplaceTextCaseSensitive: false,
       },

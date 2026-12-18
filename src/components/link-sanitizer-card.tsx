@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 import { getLinkPreview, isPreviewable, PREVIEW_LIMIT_MESSAGE } from '@/lib/getLinkPreview';
 import LinkPreviewDisplay from '@/components/ui/link-preview-display';
 import { DEFAULT_TRACKING_PARAMS, mergeNewDefaults, stripsAllParams } from '@/lib/tracking-params';
-import { buildReportUrl, type ReportKind } from '@/lib/report-issue';
+import { buildReportUrl, looksLikeParamName, type ReportKind } from '@/lib/report-issue';
 
 const LOCALSTORAGE_PARAMS_KEY = 'linkSanitizer_customTrackingParams';
 // The defaults that existed when the visitor's list was last saved, so new ones can be told apart.
@@ -410,9 +410,20 @@ export default function LinkSanitizerCard() {
               </div>
             )}
             {wasSanitized && cleanedUrl && !inputError && (
-              <p className="text-xs text-green-700 flex items-center gap-1 pt-1">
-                <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                Tracking parameters removed successfully.
+              <p className="text-xs flex flex-wrap items-center gap-x-1 gap-y-0.5 pt-1">
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-green-700" />
+                <span className="text-green-700">Tracking parameters removed successfully.</span>
+                {/* Right where people notice a broken link: report what was removed (names only). */}
+                <span className="text-muted-foreground">Cleaned link not working?</span>
+                <a
+                  href={reportUrl('broken', removedParams)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-primary hover:underline underline-offset-2"
+                  title="Opens a GitHub issue with just the site and the removed parameter names"
+                >
+                  Report it
+                </a>
               </p>
             )}
             {!wasSanitized && cleanedUrl && !inputError && originalUrl === cleanedUrl && (
@@ -438,10 +449,26 @@ export default function LinkSanitizerCard() {
                   >
                     <PlusCircle className="h-4 w-4 text-primary hover:text-primary/80" />
                   </Button>
+                  {/* Suggest it for the default list: a GitHub issue with just the site and this name.
+                      No flag when the "name" looks like data, which a report would have to hide anyway. */}
+                  {looksLikeParamName(param) && <a
+                    href={reportUrl('missed', [param])}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ml-0.5 grid h-5 w-5 place-items-center rounded-full hover:bg-primary/10"
+                    aria-label={`Suggest blocking ${param} for everyone (opens a GitHub issue)`}
+                    title="Suggest blocking this for everyone"
+                  >
+                    <Flag className="h-3.5 w-3.5 text-muted-foreground hover:text-primary" />
+                  </a>}
                 </Badge>
               ))}
             </div>
-            <p className="text-xs text-muted-foreground">Click <PlusCircle className="inline h-3 w-3 align-middle" /> to add one to your personal block list.</p>
+            <p className="text-xs text-muted-foreground">
+              <PlusCircle className="inline h-3 w-3 align-middle" /> blocks one for you.{' '}
+              <Flag className="inline h-3 w-3 align-middle" /> suggests blocking it for everyone: it opens a GitHub
+              issue with just the site and the parameter name, which you can check before posting.
+            </p>
           </div>
         )}
 
@@ -528,31 +555,9 @@ export default function LinkSanitizerCard() {
         </Accordion>
 
       </CardContent>
-      {cleanedUrl && !inputError && (suggestedParams.length > 0 || removedParams.length > 0) && (
-        <CardFooter className="flex-col items-start gap-1 text-xs text-muted-foreground pt-4">
-          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-            <Flag className="h-3.5 w-3.5 shrink-0" />
-            <span>Something not right?</span>
-            {suggestedParams.length > 0 && (
-              <a href={reportUrl('missed', suggestedParams)} target="_blank" rel="noopener noreferrer"
-                 className="font-medium text-primary hover:underline underline-offset-2">
-                Report a tracker it missed
-              </a>
-            )}
-            {suggestedParams.length > 0 && removedParams.length > 0 && <span aria-hidden>·</span>}
-            {removedParams.length > 0 && (
-              <a href={reportUrl('broken', removedParams)} target="_blank" rel="noopener noreferrer"
-                 className="font-medium text-primary hover:underline underline-offset-2">
-                Report a broken link
-              </a>
-            )}
-          </p>
-          <p>
-            Opens a GitHub issue with just the site and parameter names, never their values.
-            You can check it before posting.
-          </p>
-        </CardFooter>
-      )}
+      {cleanedUrl && !inputError && <CardFooter className="text-xs text-muted-foreground pt-4">
+        Share your links without the extra baggage!
+      </CardFooter>}
     </Card>
   );
 }

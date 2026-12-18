@@ -25,7 +25,7 @@ interface ReportDetails {
 // names that look like parameter names go in the issue: they must start with a letter or _,
 // have at most two digits (tokens and IDs are digit-heavy) and stay under 30 characters.
 // Anything else is counted, not shown.
-const looksLikeParamName = (name: string) =>
+export const looksLikeParamName = (name: string) =>
   /^[A-Za-z_][A-Za-z0-9_.\-]{0,29}$/.test(name) && (name.match(/\d/g) ?? []).length <= 2;
 
 function code(names: string[]): string {
@@ -43,7 +43,10 @@ export function buildReportUrl(kind: ReportKind, { host, params, customisedList 
   let title: string;
   let sections: string[];
   if (kind === 'missed') {
-    title = `Missed tracker on ${host}`;
+    // A one-parameter suggestion names it in the title, which makes duplicates easy to spot.
+    // Same name filter as the body, so a data-like name never reaches the title either.
+    const single = params.length === 1 && looksLikeParamName(params[0]) ? `: ${params[0]}` : '';
+    title = `Missed tracker on ${host}${single}`;
     sections = [
       '### Parameters left in the cleaned link', code(params),
       '### Which of these look like tracking, and why? (optional)', '',
